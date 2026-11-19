@@ -1,41 +1,15 @@
-#!/bin/bash
-# Issue ファイル名の命名規則チェック
-# 番号付きファイルは NNN-{prefix}-description.md 形式が必須
-# 有効プレフィックス: feat-, bug-, refactor-, perf-, ux-, human-, chore-, risk-, task-
-
+#!/usr/bin/env bash
+# lint-issues の呼び口。issues/ の直下の issue のファイル名 (`NNN-<type>-<slug>.md`) を確かめる。
+# 本体は dotfiles の devtool/bin/lint-issues (type の語・終了コードは本体の冒頭。各 repo で同じものを使う)。ここではこの repo の issues/ を渡すだけ。
+# dotfiles の checkout は DEVTOOL_DOTFILES_ROOT で指定できる (無ければ ~/dotfiles)。dotfiles の bin/devtool-run を絶対パスで起こす
+# (PATH に頼らない。非対話のシェルは dotfiles の PATH を持たない)。引数を渡せば、issues/ の代わりにそれを本体へ渡す。
 set -euo pipefail
-
-# CDPATH が export されていると `$(cd ... && pwd)` が壊れるため (cd が解決先 path を stdout に出力する).
 unset CDPATH
 
-ISSUES_DIR="$(cd "$(dirname "$0")/.." && pwd)/issues"
-VALID_PREFIXES="feat|bug|refactor|perf|ux|human|chore|risk|task"
-errors=0
-
-for file in "$ISSUES_DIR"/*.md; do
-  basename="$(basename "$file")"
-
-  # README.md はスキップ
-  [ "$basename" = "README.md" ] && continue
-
-  # 番号なしファイルはスキップ
-  if ! echo "$basename" | grep -qE '^[0-9]+-'; then
-    continue
-  fi
-
-  # 番号付きファイルはプレフィックス必須
-  if ! echo "$basename" | grep -qE "^[0-9]+-($VALID_PREFIXES)-"; then
-    echo "ERROR: $basename — プレフィックスが必要です (${VALID_PREFIXES//|/, })"
-    errors=$((errors + 1))
-  fi
-done
-
-if [ "$errors" -gt 0 ]; then
-  echo ""
-  echo "$errors 件の命名規則違反があります"
-  echo "正しい形式: NNN-{prefix}-description.md"
-  echo "有効なプレフィックス: ${VALID_PREFIXES//|/, }"
-  exit 1
-else
-  echo "OK: すべてのIssueファイルが命名規則に準拠しています"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+run="${DEVTOOL_DOTFILES_ROOT:-$HOME/dotfiles}/bin/devtool-run"
+if [ ! -x "$run" ]; then
+  echo "✗ dotfiles の bin/devtool-run が無い: $run (dotfiles を pull するか DEVTOOL_DOTFILES_ROOT を直す)" >&2
+  exit 2
 fi
+exec "$BASH" "$run" lint-issues "${@:-$root/issues}"

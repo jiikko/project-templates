@@ -7,7 +7,7 @@ iOS/macOSアプリの共通ディレクトリ構造と運用フローのテン�
 ```
 project-templates/
 ├── bin/                # 共通スクリプト（全プラットフォーム共有）
-│   └── lint-issues     # Issue ファイル名の命名規則チェック
+│   └── lint-issues     # Issue ファイル名の命名規則チェックの呼び口 (本体は dotfiles の devtool/bin/lint-issues)
 ├── macos/              # macOSアプリ用テンプレート
 │   ├── README.md
 │   ├── README.md       # 使い方・運用ガイド
@@ -170,7 +170,7 @@ macOS では、メタデータ・スクリーンショットの実体を **`apps
 | Lint | コマンド | 説明 |
 |------|---------|------|
 | SwiftLint | `make lint` | Swift コードの静的解析（Makefile に組み込み済み） |
-| Issue ファイル名 | `make lint-issues` | `issues/` 内の番号付きファイルにプレフィックス（`feat-`, `bug-`, `refactor-`, `perf-`, `ux-`）を強制 |
+| Issue ファイル名 | `make lint-issues` | `issues/` の直下の番号付きファイルに type（dotfiles の issue 規約の type の 16 語）を強制。本体は dotfiles の `devtool/bin/lint-issues` で、`bin/lint-issues` は `bin/devtool-run` を起こす呼び口 (dotfiles が無ければ rc 2) |
 
 ## 運用ガイド
 
