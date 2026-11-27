@@ -149,7 +149,7 @@ appstore-listing/metadata/en-US/release_notes.txt  # リリースノート（400
 |-----------|------|
 | `asc-listing-check` | App Store Connect に接続せず、置き場所・`release_notes_version.txt`・deliver の読み込みを確かめる |
 | `asc-metadata` | メタデータのみアップロード（スクショなし） |
-| `asc-screenshots` | スクリーンショットのみアップロード |
+| `asc-screenshots` | スクリーンショットのみアップロード。送り先は ASC の編集できるバージョン (在れば。`project.yml` と違うときは知らせてそちらへ送る)、無ければ `MARKETING_VERSION`。送った後に並びをファイル名の順に直して出す。`DRY_RUN=1` で送り先と今の並びだけを出す (何も送らない) |
 | `asc-upload` | メタデータ + スクリーンショット |
 | `asc-upload-build` | ビルドのみアップロード（審査提出なし） |
 | `asc-upload-all` | メタデータ + スクショ + ビルド |
@@ -312,3 +312,14 @@ appstore-listing/review_attachments/demo.mp4
 ```bash
 fastlane deliver download_metadata --metadata-path appstore-listing/metadata
 ```
+
+## 送り先のバージョンの検査 (2026-11-27)
+
+deliver は、`app_version` と違う番号の「編集できるバージョン」が ASC に在ると、そのバージョンの番号を `app_version` に書き換えにいく。
+`project.yml` を上げ忘れたまま打つと、下書きの番号が前のバージョンに書き換わる (公開済みの番号なら ASC が断る)。
+
+- メタデータ・ビルドを送る lane と `submit` は、送る前に ASC の編集できるバージョンを読み、`MARKETING_VERSION` と違えば送らずに止まる (`verify_asc_target_version!`)
+- `screenshots` だけは、編集できるバージョンが在ればそちらへ送る (スクリーンショットはバージョンに結びつく内容を持たない。`screenshots_target_version`)
+- `screenshots` は送った後に並びを読み、ファイル名の順でなければ並べ直す (fastlane 2.238.0 の deliver で、上げた直後の並びがファイル名の順にならなかった)
+
+起きた経緯は vlc-multi-video-player の issue 607。派生の Fastfile へは、この 3 つの関数と各 lane の呼び出しを写す。

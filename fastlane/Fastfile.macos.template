@@ -407,9 +407,82 @@ def establish_asc_session
   )
 end
 
+# ASC の「編集できるバージョン」(提出準備中・却下など) の番号。無ければ nil。
+def asc_editable_version_string
+  establish_asc_session
+  version = find_app_from_appfile.get_edit_app_store_version(platform: Spaceship::ConnectAPI::Platform::MAC_OS)
+  version&.version_string
+end
+
+# メタデータを送る lane・審査に出す lane が、送る前に呼ぶ。
+# deliver は、app_version と違う番号の「編集できるバージョン」が ASC に在ると、そのバージョンの番号を app_version に書き換えにいく
+# (Spaceship の App#ensure_version!)。project.yml を上げ忘れたまま打つと、下書きの番号が前のバージョンに書き換わる
+# (公開済みの番号なら ASC が断る。vlc-multi-video-player で 2026-11-27 に起きた。issue 607)。違えば送らずに止める。
+def verify_asc_target_version!(version)
+  editable = asc_editable_version_string
+  return if editable.nil? || editable == version
+
+  UI.user_error!(
+    "project.yml の MARKETING_VERSION は #{version} だが、App Store Connect の編集できるバージョンは #{editable}。" \
+    "このまま送ると、fastlane が #{editable} の番号を #{version} に書き換えにいく。" \
+    "project.yml を #{editable} にして make setup するか、App Store Connect のバージョンを直してから打つ。"
+  )
+end
+
+# スクリーンショットを送るバージョン。ASC に編集できるバージョンが在ればそれ (スクリーンショットはバージョンに結びつく内容を持たないので、
+# project.yml を上げる前でも下書きへ送れるようにする)、無ければ project.yml の MARKETING_VERSION。
+def screenshots_target_version
+  marketing = current_marketing_version
+  editable = asc_editable_version_string
+  return marketing if editable.nil? || editable == marketing
+
+  UI.important("project.yml の MARKETING_VERSION は #{marketing}、App Store Connect の編集できるバージョンは #{editable}。スクリーンショットは #{editable} に送る")
+  editable
+end
+
+# 置き場所に画像のある locale の、ASC のスクリーンショットの並び (セットごとのファイル名の配列) を読む。
+# fix: true のときは、ファイル名の順でないセットを並べ直してから読み直す。
+# deliver (fastlane 2.238.0) で上げた直後の並びが、ファイル名の順にならなかった (03・04・05・06・01・02。2 回とも同じ。issue 607)。
+# 検索結果に出るのは先頭の 1 枚なので、送った後に必ず並びを確かめる。
+def screenshot_orders(version_string, fix: false)
+  establish_asc_session
+  app = find_app_from_appfile
+  version = app.get_app_store_versions(filter: { versionString: version_string, platform: Spaceship::ConnectAPI::Platform::MAC_OS }).first
+  UI.user_error!("App Store Connect にバージョン #{version_string} が無い") unless version
+
+  local_locales = Dir.children(screenshots_dir).select { |name| Dir.glob(File.join(screenshots_dir, name, "*.{png,jpg,jpeg}")).any? }
+  orders = {}
+  version.get_app_store_version_localizations.each do |localization|
+    next unless local_locales.include?(localization.locale)
+
+    localization.get_app_screenshot_sets(includes: "appScreenshots").each do |set|
+      shots = set.app_screenshots || []
+      names = shots.map(&:file_name)
+      if fix && names != names.sort
+        set.reorder_screenshots(app_screenshot_ids: shots.sort_by(&:file_name).map(&:id))
+        names = Spaceship::ConnectAPI::AppScreenshotSet.get(app_screenshot_set_id: set.id, includes: "appScreenshots").app_screenshots.map(&:file_name)
+      end
+      orders["#{localization.locale} #{set.screenshot_display_type}"] = names
+    end
+  end
+  orders
+end
+
+def report_screenshot_orders!(version_string, fix:)
+  orders = screenshot_orders(version_string, fix: fix)
+  UI.user_error!("バージョン #{version_string} に、置き場所の locale のスクリーンショットが無い") if orders.empty? && fix
+  unsorted = orders.reject { |_, names| names == names.sort }
+  orders.each { |key, names| UI.message("#{version_string} #{key}: #{names.join(' ')}") }
+  return if unsorted.empty?
+
+  UI.user_error!("スクリーンショットの並びがファイル名の順でない: #{unsorted.keys.join(', ')}") if fix
+  UI.important("スクリーンショットの並びがファイル名の順でない: #{unsorted.keys.join(', ')}")
+end
+
 platform :mac do
   desc "メタデータのみアップロード（スクリーンショットなし）"
   lane :metadata do
+    verify_asc_target_version!(current_marketing_version)
     deliver(
       **deliver_metadata_options,
       skip_binary_upload: true,
@@ -419,19 +492,29 @@ platform :mac do
   end
 
   desc "スクリーンショットのみアップロード"
-  lane :screenshots do
+  lane :screenshots do |options|
+    path = release_screenshots_path
+    version = screenshots_target_version
+    # dry_run:true (make asc-screenshots DRY_RUN=1) は、送り先のバージョンと今の並びを出すだけで何も送らない
+    if options[:dry_run]
+      UI.important("dry-run: #{path.delete_prefix("#{project_root}/")} を #{version} に送る (何も送っていない)")
+      report_screenshot_orders!(version, fix: false)
+      next
+    end
     deliver(
-      app_version: current_marketing_version,
-      screenshots_path: release_screenshots_path,
+      app_version: version,
+      screenshots_path: path,
       skip_binary_upload: true,
       skip_metadata: true,
       overwrite_screenshots: true,
       force: true
     )
+    report_screenshot_orders!(version, fix: true)
   end
 
   desc "メタデータ + スクリーンショットをアップロード"
   lane :upload_metadata do
+    verify_asc_target_version!(current_marketing_version)
     deliver(
       **deliver_metadata_options,
       screenshots_path: release_screenshots_path,
@@ -442,6 +525,7 @@ platform :mac do
 
   desc "ビルドをアップロード（審査には提出しない）"
   lane :upload_build do |options|
+    verify_asc_target_version!(current_marketing_version)
     pkg_path = options[:pkg] || ENV["PKG_PATH"] || default_pkg_path
 
     deliver(
@@ -456,6 +540,7 @@ platform :mac do
 
   desc "全てアップロード（メタデータ + スクショ + ビルド）"
   lane :upload_all do |options|
+    verify_asc_target_version!(current_marketing_version)
     pkg_path = options[:pkg] || ENV["PKG_PATH"] || default_pkg_path
 
     deliver(
@@ -470,6 +555,7 @@ platform :mac do
 
   desc "審査に提出"
   lane :submit do
+    verify_asc_target_version!(current_marketing_version)
     options = {
       app_version: current_marketing_version,
       skip_binary_upload: true,

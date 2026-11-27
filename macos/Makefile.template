@@ -154,8 +154,9 @@ upload-testflight:
 asc-metadata:
 	fastlane mac metadata
 
+# DRY_RUN=1 を付けると、送り先のバージョンと今の並びを出すだけで何も送らない
 asc-screenshots:
-	fastlane mac screenshots
+	fastlane mac screenshots$(if $(DRY_RUN), dry_run:true)
 
 asc-upload:
 	fastlane mac upload_metadata
