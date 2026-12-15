@@ -82,19 +82,19 @@ make bump-build
 ## Issue追跡（issues/）
 
 ### ファイル命名規則
-- 番号付き: `001-feature-name.md`, `002-bug-description.md`
-- カテゴリプレフィックス: `PERF-001-optimization.md`, `UI-002-layout-fix.md`
+- 新規は最低4桁の `NNNN-<type>-<slug>.md`（例: `0001-feat-add-export.md`、`0694-perf-reduce-memory.md`、`1000-bug-fix-launch.md`）。既存ファイルは改名しない。
+- 採番方法・type の規約は [issues/README.md](issues/README.md) を参照。
 
 ### ディレクトリ構造
 ```
 issues/
-├── 001-current-issue.md
-├── 002-another-issue.md
+├── 0001-feat-current-feature.md
+├── 0002-bug-current-regression.md
 ├── done/
-│   ├── 001-completed-issue.md
-│   └── 002-another-completed.md
+│   ├── 0003-feat-completed-feature.md
+│   └── 0004-bug-resolved-regression.md
 └── pending/
-    └── 003-deferred-issue.md
+    └── 0005-perf-deferred-optimization.md
 ```
 
 ### ディレクトリの意味
