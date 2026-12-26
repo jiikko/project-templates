@@ -173,18 +173,23 @@ upload-testflight:
 	fi
 	@$(MAKE) bump-build
 	@$(MAKE) archive
+	@# push が reject されて upload まで止まらないよう、push 前に remote へ rebase する (rebase で commit が書き換わるので tag は付け直す)
 	@VERSION=$$(grep 'MARKETING_VERSION:' project.yml | head -1 | sed 's/.*: "//;s/"//'); \
 	BUILD=$$(grep 'CURRENT_PROJECT_VERSION:' project.yml | head -1 | sed 's/.*: "//;s/"//'); \
 	echo "Version: $$VERSION (Build: $$BUILD)"; \
-	git add project.yml; \
-	git commit -m "testflight/$$VERSION (build $$BUILD)"; \
-	git tag "testflight/$$VERSION-$$BUILD"; \
-	git push origin HEAD "testflight/$$VERSION-$$BUILD"; \
+	git add project.yml && \
+	git commit -m "testflight/$$VERSION (build $$BUILD)" && \
+	git tag "testflight/$$VERSION-$$BUILD" && \
+	BRANCH=$$(git branch --show-current) && \
+	{ [ -n "$$BRANCH" ] || { echo "エラー: detached HEAD では push できません"; exit 1; }; } && \
+	git pull --rebase origin "$$BRANCH" && \
+	git tag -f "testflight/$$VERSION-$$BUILD" && \
+	git push origin HEAD "testflight/$$VERSION-$$BUILD" && \
 	xcrun altool --upload-app \
 		-f ./build/$(PROJECT_NAME).ipa \
 		-t ios \
 		--apiKey $(API_KEY_ID) \
-		--apiIssuer $(API_ISSUER_ID); \
+		--apiIssuer $(API_ISSUER_ID) && \
 	echo "Uploaded $$VERSION (build $$BUILD) to TestFlight"
 
 asc-metadata:
