@@ -256,10 +256,8 @@ def release_screenshots_path
   # overwrite_screenshots (Deliverfile) で、ここに在る locale の App Store のスクショを全部消してから上げる。中身の取り違え
   # (違う画像・枚数不足) は検出しない。置き場所にバージョンを持っていた前のレイアウトでも同じで、見るのは listing_check の枚数と人の目。
   # release_metadata_path と対称に fail-fast にする (auto-mkdir 禁止)。
-  # 過去 `Dir.mkdir(path) unless Dir.exist?(path)` で silent に空 dir を
-  # 作っていたが、cwd 違い / バージョン文字列ミスマッチでも errors out せず
-  # 空 screenshots dir を作り、`deliver(overwrite_screenshots: true)` が
-  # それを App Store screenshots の wipe upload と解釈する潜在事故を生む。
+  # 無ければ作る形にしない: cwd 違い / バージョン文字列ミスマッチでも止まらず、1 枚も送らないまま先へ進む
+  # (App Store のスクショは消えない。fastlane 2.241.2 の deliver の delete_screenshots が消すのは、送る画像のある locale だけ)。
   unless Dir.exist?(path)
     raise "Screenshots directory not found: #{path.delete_prefix("#{project_root}/")}\n" \
           "スクリーンショットの置き場所が無い (appstore-listing/screenshots/<locale>/ に置く)。"
@@ -440,6 +438,11 @@ def screenshots_target_version
   editable
 end
 
+# 置き場所に画像のある locale。
+def local_screenshot_locales
+  Dir.children(screenshots_dir).select { |name| Dir.glob(File.join(screenshots_dir, name, "*.{png,jpg,jpeg}")).any? }
+end
+
 # 置き場所に画像のある locale の、ASC のスクリーンショットの並び (セットごとのファイル名の配列) を読む。
 # fix: true のときは、ファイル名の順でないセットを並べ直してから読み直す。
 # deliver (fastlane 2.238.0) で上げた直後の並びが、ファイル名の順にならなかった (03・04・05・06・01・02。2 回とも同じ。issue 607)。
@@ -450,7 +453,7 @@ def screenshot_orders(version_string, fix: false)
   version = app.get_app_store_versions(filter: { versionString: version_string, platform: Spaceship::ConnectAPI::Platform::MAC_OS }).first
   UI.user_error!("App Store Connect にバージョン #{version_string} が無い") unless version
 
-  local_locales = Dir.children(screenshots_dir).select { |name| Dir.glob(File.join(screenshots_dir, name, "*.{png,jpg,jpeg}")).any? }
+  local_locales = local_screenshot_locales
   orders = {}
   version.get_app_store_version_localizations.each do |localization|
     next unless local_locales.include?(localization.locale)
@@ -477,6 +480,17 @@ def report_screenshot_orders!(version_string, fix:)
 
   UI.user_error!("スクリーンショットの並びがファイル名の順でない: #{unsorted.keys.join(', ')}") if fix
   UI.important("スクリーンショットの並びがファイル名の順でない: #{unsorted.keys.join(', ')}")
+end
+
+# メタデータと一緒にスクリーンショットも送る lane (upload_metadata / upload_all) が、送った後に呼ぶ。
+# 画像を repo で持たない app でもメタデータは送れるように、置き場所に画像が 1 枚も無ければ確かめずに終える
+# (スクリーンショットだけを送る screenshots の lane では、画像が無いことは失敗)。
+def settle_uploaded_screenshot_orders!(version_string)
+  if local_screenshot_locales.empty?
+    UI.important("#{screenshots_dir.delete_prefix("#{project_root}/")} に画像が無いので、スクリーンショットの並びは確かめない")
+    return
+  end
+  report_screenshot_orders!(version_string, fix: true)
 end
 
 platform :mac do
@@ -521,6 +535,7 @@ platform :mac do
       skip_binary_upload: true,
       force: true
     )
+    settle_uploaded_screenshot_orders!(current_marketing_version)
   end
 
   desc "ビルドをアップロード（審査には提出しない）"
@@ -551,6 +566,12 @@ platform :mac do
       submit_for_review: false,
       force: true
     )
+    begin
+      settle_uploaded_screenshot_orders!(current_marketing_version)
+    rescue StandardError
+      UI.error("ビルドまで送り終えている。upload_all を打ち直すと同じビルドをもう一度送るので、screenshots の lane だけを打ち直す")
+      raise
+    end
   end
 
   desc "審査に提出"

@@ -150,9 +150,9 @@ appstore-listing/metadata/en-US/release_notes.txt  # リリースノート（400
 | `asc-listing-check` | App Store Connect に接続せず、置き場所・`release_notes_version.txt`・deliver の読み込みを確かめる |
 | `asc-metadata` | メタデータのみアップロード（スクショなし） |
 | `asc-screenshots` | スクリーンショットのみアップロード。送り先は ASC の編集できるバージョン (在れば。`project.yml` と違うときは知らせてそちらへ送る)、無ければ `MARKETING_VERSION`。送った後に並びをファイル名の順に直して出す。`DRY_RUN=1` で送り先と今の並びだけを出す (何も送らない) |
-| `asc-upload` | メタデータ + スクリーンショット |
+| `asc-upload` | メタデータ + スクリーンショット。送った後に、スクリーンショットの並びをファイル名の順に直して出す (置き場所に画像が無ければ確かめない) |
 | `asc-upload-build` | ビルドのみアップロード（審査提出なし） |
-| `asc-upload-all` | メタデータ + スクショ + ビルド |
+| `asc-upload-all` | メタデータ + スクショ + ビルド。並びの確認は `asc-upload` と同じ。確認で止まったときはビルドを送り終えているので、`asc-screenshots` だけを打ち直す |
 | `asc-submit` | 審査に提出（メタデータと同じ場所に `submission_information.json` があれば、IDFA・暗号化・コンテンツ権利の回答として渡す） |
 | `asc-availability-show` | ASC の現在の配信対象 territory を表示し、配信する設定だが販売できない territory (`contentStatuses` が `["AVAILABLE"]` 以外。DSA・暗号の申告など) があれば警告する |
 | `asc-availability-diff` | `fastlane/available_territories.json` と ASC の配信対象の差分を表示（書き込まない） |
